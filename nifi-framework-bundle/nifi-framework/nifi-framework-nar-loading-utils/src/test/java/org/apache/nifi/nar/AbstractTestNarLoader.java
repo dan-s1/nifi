@@ -22,18 +22,22 @@ import org.apache.nifi.parameter.ParameterProvider;
 import org.apache.nifi.processor.Processor;
 import org.apache.nifi.reporting.ReportingTask;
 import org.apache.nifi.util.NiFiProperties;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URLClassLoader;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,6 +105,36 @@ public abstract class AbstractTestNarLoader {
                     }
                 },
                 NarUnpackMode.UNPACK_INDIVIDUAL_JARS);
+    }
+
+    @AfterEach
+    public void tearDown() throws IOException {
+        if (narClassLoaders == null) {
+            return;
+        }
+
+        final List<Bundle> bundles = new ArrayList<>(narClassLoaders.getBundles());
+        Collections.reverse(bundles);
+
+        IOException closeException = null;
+
+        for (final Bundle bundle : bundles) {
+            if (bundle.getClassLoader() instanceof final URLClassLoader classLoader) {
+                try {
+                    classLoader.close();
+                } catch (IOException e) {
+                    if (closeException == null) {
+                        closeException = e;
+                    } else {
+                        closeException.addSuppressed(e);
+                    }
+                }
+            }
+        }
+
+        if (closeException != null) {
+            throw closeException;
+        }
     }
 
     private void deleteDir(String path) throws IOException {
