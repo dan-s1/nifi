@@ -67,6 +67,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -368,7 +369,10 @@ public class StandardExtensionDiscoveringManager implements ExtensionDiscovering
     private Set<String> getServiceFileImplementationClassNames(final URL serviceFileUrl) throws IOException {
         final Set<String> implementationClassNames = new HashSet<>();
 
-        try (final InputStream in = serviceFileUrl.openStream();
+        final URLConnection connection = serviceFileUrl.openConnection();
+        connection.setUseCaches(false);
+
+        try (final InputStream in = connection.getInputStream();
              final Reader inputStreamReader = new InputStreamReader(in);
              final BufferedReader reader = new BufferedReader(inputStreamReader)) {
 
