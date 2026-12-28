@@ -108,7 +108,6 @@ public abstract class AbstractTestNarLoader {
                 NarUnpackMode.UNPACK_INDIVIDUAL_JARS);
     }
 
-
     @AfterEach
     public void tearDown() throws IOException {
         if (narClassLoaders == null) {
@@ -129,7 +128,7 @@ public abstract class AbstractTestNarLoader {
             System.out.println("Bundle: " + bundle.getBundleDetails().getCoordinate());
             System.out.println("Classloader: " + bundleClassLoader);
 
-            if (bundleClassLoader instanceof final URLClassLoader classLoader) {
+            if (bundleClassLoader instanceof URLClassLoader classLoader) {
                 for (final URL url : classLoader.getURLs()) {
                     System.out.println("  URL: " + url);
                 }
@@ -137,6 +136,21 @@ public abstract class AbstractTestNarLoader {
                 try {
                     classLoader.close();
                     System.out.println("  Successfully closed classloader");
+
+                    if (bundle.getBundleDetails().getCoordinate().getId().contains("example-processors")) {
+                        final Path dependencyJar = Paths.get(
+                                "target/work/nar/extensions/nifi-example-processors-nar-1.0.nar-unpacked",
+                                "NAR-INF/bundled-dependencies",
+                                "nifi-example-processors-1.0.jar"
+                        );
+
+                        try {
+                            Files.delete(dependencyJar);
+                            System.out.println("Successfully deleted processors dependency JAR after closing classloader");
+                        } catch (IOException e) {
+                            System.out.println("Unable to delete processors dependency JAR after closing classloader: " + e);
+                        }
+                    }
                 } catch (IOException e) {
                     System.out.println("  Failed to close classloader: " + e);
 
@@ -155,7 +169,6 @@ public abstract class AbstractTestNarLoader {
             throw closeException;
         }
     }
-
 
     private void deleteDir(String path) throws IOException {
         Path directory = Paths.get(path);
