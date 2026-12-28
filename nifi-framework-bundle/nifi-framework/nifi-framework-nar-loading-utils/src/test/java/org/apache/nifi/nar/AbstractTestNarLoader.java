@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -107,28 +108,46 @@ public abstract class AbstractTestNarLoader {
                 NarUnpackMode.UNPACK_INDIVIDUAL_JARS);
     }
 
+
     @AfterEach
     public void tearDown() throws IOException {
         if (narClassLoaders == null) {
+            System.out.println("NarClassLoaders is null; nothing to close");
             return;
         }
 
         final List<Bundle> bundles = new ArrayList<>(narClassLoaders.getBundles());
         Collections.reverse(bundles);
 
+        System.out.println("Closing " + bundles.size() + " NAR classloaders");
+
         IOException closeException = null;
 
         for (final Bundle bundle : bundles) {
-            if (bundle.getClassLoader() instanceof final URLClassLoader classLoader) {
+            final ClassLoader bundleClassLoader = bundle.getClassLoader();
+
+            System.out.println("Bundle: " + bundle.getBundleDetails().getCoordinate());
+            System.out.println("Classloader: " + bundleClassLoader);
+
+            if (bundleClassLoader instanceof final URLClassLoader classLoader) {
+                for (final URL url : classLoader.getURLs()) {
+                    System.out.println("  URL: " + url);
+                }
+
                 try {
                     classLoader.close();
+                    System.out.println("  Successfully closed classloader");
                 } catch (IOException e) {
+                    System.out.println("  Failed to close classloader: " + e);
+
                     if (closeException == null) {
                         closeException = e;
                     } else {
                         closeException.addSuppressed(e);
                     }
                 }
+            } else {
+                System.out.println("  Not a URLClassLoader; skipping close");
             }
         }
 
@@ -136,6 +155,7 @@ public abstract class AbstractTestNarLoader {
             throw closeException;
         }
     }
+
 
     private void deleteDir(String path) throws IOException {
         Path directory = Paths.get(path);
