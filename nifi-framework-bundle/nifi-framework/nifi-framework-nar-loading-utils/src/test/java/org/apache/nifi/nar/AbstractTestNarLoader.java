@@ -110,63 +110,24 @@ public abstract class AbstractTestNarLoader {
 
     @AfterEach
     public void tearDown() throws IOException {
-        if (narClassLoaders == null) {
-            System.out.println("NarClassLoaders is null; nothing to close");
-            return;
-        }
-
         final List<Bundle> bundles = new ArrayList<>(narClassLoaders.getBundles());
         Collections.reverse(bundles);
 
-        System.out.println("Closing " + bundles.size() + " NAR classloaders");
-
-        IOException closeException = null;
-
+        IOException exception = null;
         for (final Bundle bundle : bundles) {
-            final ClassLoader bundleClassLoader = bundle.getClassLoader();
-
-            System.out.println("Bundle: " + bundle.getBundleDetails().getCoordinate());
-            System.out.println("Classloader: " + bundleClassLoader);
-
-            if (bundleClassLoader instanceof final URLClassLoader classLoader) {
-                for (final URL url : classLoader.getURLs()) {
-                    System.out.println("  URL: " + url);
+            try {
+                ((NarClassLoader) bundle.getClassLoader()).close();
+            } catch (final IOException e) {
+                if (exception == null) {
+                    exception = e;
+                } else {
+                    exception.addSuppressed(e);
                 }
-
-                try {
-                    classLoader.close();
-                    System.out.println("  Successfully closed classloader");
-
-                    if (bundle.getBundleDetails().getCoordinate().getId().contains("example-processors")) {
-                        final Path dependencyJar = Paths.get(
-                                "target/work/nar/extensions/nifi-example-processors-nar-1.0.nar-unpacked",
-                                "NAR-INF/bundled-dependencies",
-                                "nifi-example-processors-1.0.jar"
-                        );
-
-                        try {
-                            Files.delete(dependencyJar);
-                            System.out.println("Successfully deleted processors dependency JAR after closing classloader");
-                        } catch (IOException e) {
-                            System.out.println("Unable to delete processors dependency JAR after closing classloader: " + e);
-                        }
-                    }
-                } catch (IOException e) {
-                    System.out.println("  Failed to close classloader: " + e);
-
-                    if (closeException == null) {
-                        closeException = e;
-                    } else {
-                        closeException.addSuppressed(e);
-                    }
-                }
-            } else {
-                System.out.println("  Not a URLClassLoader; skipping close");
             }
         }
 
-        if (closeException != null) {
-            throw closeException;
+        if (exception != null) {
+            throw exception;
         }
     }
 
