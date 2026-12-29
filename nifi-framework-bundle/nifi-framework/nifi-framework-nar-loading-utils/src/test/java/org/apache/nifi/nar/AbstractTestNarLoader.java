@@ -128,7 +128,7 @@ public abstract class AbstractTestNarLoader {
             System.out.println("Bundle: " + bundle.getBundleDetails().getCoordinate());
             System.out.println("Classloader: " + bundleClassLoader);
 
-            if (bundleClassLoader instanceof URLClassLoader classLoader) {
+            if (bundleClassLoader instanceof final URLClassLoader classLoader) {
                 for (final URL url : classLoader.getURLs()) {
                     System.out.println("  URL: " + url);
                 }
