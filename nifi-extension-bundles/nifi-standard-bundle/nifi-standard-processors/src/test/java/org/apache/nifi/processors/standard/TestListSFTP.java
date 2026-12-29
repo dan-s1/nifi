@@ -21,6 +21,7 @@ import org.apache.nifi.components.ConfigVerificationResult.Outcome;
 import org.apache.nifi.distributed.cache.client.DistributedMapCacheClient;
 import org.apache.nifi.flowfile.attributes.CoreAttributes;
 import org.apache.nifi.processor.VerifiableProcessor;
+import org.apache.nifi.processor.util.file.transfer.FetchFileTransfer;
 import org.apache.nifi.processor.util.list.AbstractListProcessor;
 import org.apache.nifi.processor.util.list.ListedEntityTracker;
 import org.apache.nifi.processors.standard.util.SFTPTransfer;
@@ -184,6 +185,42 @@ public class TestListSFTP {
         assertEquals(1, results.size());
         final ConfigVerificationResult result = results.getFirst();
         assertEquals(Outcome.SUCCESSFUL, result.getOutcome());
+    }
+
+    @Test
+    public void testListAndFetchFileWithNonBreakingSpaceInFilename() throws Exception {
+        final String filename = "Invoice\u00A0March.csv";
+        final Path filePath = sshServer.getRootPath().resolve(filename);
+        Files.write(filePath, FILE_CONTENTS);
+
+        // List the remote files.
+        runner.run(1);
+
+        final MockFlowFile listedFile = runner.getFlowFilesForRelationship(ListSFTP.REL_SUCCESS).stream()
+                .filter(flowFile -> filename.equals(flowFile.getAttribute("filename")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("File with non-breaking space was not listed"));
+
+        listedFile.assertAttributeEquals("filename", filename);
+
+        // Fetch using the filename returned by ListSFTP.
+        final TestRunner fetchRunner = TestRunners.newTestRunner(FetchSFTP.class);
+        fetchRunner.setProperty(FetchFileTransfer.HOSTNAME, sshServer.getHost());
+        fetchRunner.setProperty(FetchFileTransfer.UNDEFAULTED_PORT, Integer.toString(sshServer.getSSHPort()));
+        fetchRunner.setProperty(SFTPTransfer.USERNAME, sshServer.getUsername());
+        fetchRunner.setProperty(SFTPTransfer.PASSWORD, sshServer.getPassword());
+        fetchRunner.setProperty(SFTPTransfer.USE_KEEPALIVE_ON_TIMEOUT, Boolean.FALSE.toString());
+        fetchRunner.setProperty(SFTPTransfer.STRICT_HOST_KEY_CHECKING, Boolean.FALSE.toString());
+        fetchRunner.setProperty(SFTPTransfer.DATA_TIMEOUT, "30 sec");
+        fetchRunner.setProperty(FetchFileTransfer.REMOTE_FILENAME, "/" + listedFile.getAttribute("filename"));
+
+        fetchRunner.enqueue(new byte[0]);
+        fetchRunner.run();
+
+        fetchRunner.assertTransferCount(FetchFileTransfer.REL_SUCCESS, 1);
+        fetchRunner.getFlowFilesForRelationship(FetchFileTransfer.REL_SUCCESS)
+                .getFirst()
+                .assertContentEquals(FILE_CONTENTS);
     }
 
     private void writeTempFile() {
